@@ -1,0 +1,13 @@
+<View>
+  <Header value="Đổi nhãn hạt lỗi · xóa hộp sai (Backspace) · vẽ thêm hạt bị sót"/>
+  <Image name="image" value="$image" zoom="true" zoomControl="true" rotateControl="false"/>
+  <RectangleLabels name="label" toName="image" strokeWidth="2" opacity="0.25">
+    <Label value="good" alias="good" hotkey="1" background="#2ca02c" hint="Hạt tốt"/>
+    <Label value="black" alias="black" hotkey="2" background="#111111" hint="Hạt đen"/>
+    <Label value="brown_sour" alias="brown_sour" hotkey="3" background="#8c564b" hint="Hạt nâu/chua"/>
+    <Label value="broken" alias="broken" hotkey="4" background="#ff7f0e" hint="Hạt vỡ"/>
+    <Label value="insect_damaged" alias="insect_damaged" hotkey="5" background="#d62728" hint="Hạt sâu đục"/>
+    <Label value="moldy" alias="moldy" hotkey="6" background="#9467bd" hint="Hạt mốc/lên men"/>
+  </RectangleLabels>
+  <TextArea name="note" toName="image" placeholder="Ghi chú (ánh sáng, hạt nghi ngờ...)" rows="1"/>
+</View>

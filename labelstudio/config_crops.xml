@@ -1,0 +1,11 @@
+<View>
+  <Image name="image" value="$image" maxWidth="320px"/>
+  <Choices name="label" toName="image" choice="single-radio" showInline="true" required="true">
+    <Choice value="good" hotkey="1" hint="Hạt tốt"/>
+    <Choice value="black" hotkey="2" hint="Hạt đen"/>
+    <Choice value="brown_sour" hotkey="3" hint="Hạt nâu/chua"/>
+    <Choice value="broken" hotkey="4" hint="Hạt vỡ"/>
+    <Choice value="insect_damaged" hotkey="5" hint="Hạt sâu đục"/>
+    <Choice value="moldy" hotkey="6" hint="Hạt mốc/lên men"/>
+  </Choices>
+</View>
