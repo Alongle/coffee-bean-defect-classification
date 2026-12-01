@@ -1,20 +1,15 @@
 """Bước 6 – Phương án đề xuất: CNN (MobileNetV3, transfer learning) phân loại từng hạt.
 
-Hai giai đoạn:
-  A. (tùy chọn, --public) Pretrain nhị phân good/defect trên USK-Coffee
-     (Febriana et al., 2022). USK-Coffee chỉ có 4 lớp defect/longberry/peaberry/
-     premium của Arabica, không phân biệt loại lỗi -> chỉ dùng cho nhiệm vụ nhị phân
-     để mô hình học trước khái niệm "hạt lỗi" trên ảnh hạt cà phê nhân.
-  B. Fine-tune 6 lớp trên ảnh tự chụp (train), chọn mô hình theo F1 macro trên val,
-     báo cáo cuối trên test (chỉ ảnh tự chụp).
+Huấn luyện trên ảnh hạt cắt từ các khay train ở bước 4 (cùng chuỗi DIP lúc chạy thật), chọn mô hình
+theo F1 macro trên val, báo cáo trên test.
 
 Kỹ thuật huấn luyện: đóng băng backbone vài epoch đầu (chỉ học head) rồi mở toàn
 bộ; AdamW + cosine LR; cross-entropy có trọng số lớp và label smoothing (lớp lỗi
 hiếm); early stopping.
 
-    python scripts/06_train_cnn.py                    # chỉ giai đoạn B
-    python scripts/06_train_cnn.py --public           # A rồi B
+    python scripts/06_train_cnn.py
     python scripts/06_train_cnn.py --arch resnet18    # so sánh backbone
+    python scripts/06_train_cnn.py --epochs 3         # chạy thử nhanh
 """
 from __future__ import annotations
 
@@ -30,9 +25,8 @@ import torch.nn as nn
 from _common import base_parser, get_cfg, resolve
 from torch.utils.data import DataLoader
 
-from coffeecv.cnn import (CropDataset, build_model, build_transforms, replace_head,
-                          set_backbone_trainable)
-from coffeecv.data import IMG_EXTS, load_labeled
+from coffeecv.cnn import CropDataset, build_model, build_transforms, set_backbone_trainable
+from coffeecv.data import load_labeled
 from coffeecv.metrics import classification_metrics, save_report
 
 
@@ -122,23 +116,8 @@ def plot_history(hist, path):
     plt.close(fig)
 
 
-def public_items(root: Path, mapping: dict, split: str):
-    paths, ys = [], []
-    names = ["good", "defect"]
-    for cls_dir in sorted((root / split).glob("*")):
-        tgt = mapping.get(cls_dir.name)
-        if tgt not in names:
-            continue
-        for p in cls_dir.rglob("*"):
-            if p.suffix.lower() in IMG_EXTS:
-                paths.append(p)
-                ys.append(names.index(tgt))
-    return paths, ys
-
-
 def main():
     p = base_parser(__doc__)
-    p.add_argument("--public", action="store_true", help="pretrain good/defect trên USK-Coffee")
     p.add_argument("--arch", help="ghi đè cnn.arch")
     p.add_argument("--epochs", type=int, help="ghi đè cnn.epochs")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -160,28 +139,10 @@ def main():
 
     model = build_model(cc["arch"], len(names), pretrained=bool(cc["pretrained"])).to(args.device)
 
-    # ----- Giai đoạn A: pretrain nhị phân trên dữ liệu công khai -----
-    if args.public or cc["public_pretrain"]["enabled"]:
-        root = cfg.path("public_dir")
-        mp = cc["public_pretrain"]["mapping"]
-        trp, try_ = public_items(root, mp, "train")
-        vap, vay = public_items(root, mp, "val")
-        if not trp:
-            raise SystemExit(f"Không thấy ảnh USK-Coffee tại {root}/train/<lớp>/")
-        print(f"[public] train {len(trp)} / val {len(vap)} ảnh")
-        replace_head(model, 2)
-        model.to(args.device)
-        model, f1 = train_stage(model, make_loader(trp, try_, size, True, bs, nw),
-                                make_loader(vap, vay, size, False, bs, nw), 2, ["good", "defect"], cc,
-                                args.device, int(cc["public_pretrain"]["epochs"]), "public", out_dir)
-        print(f"[public] F1 macro val tốt nhất = {f1:.3f}")
-        replace_head(model, len(names))
-        model.to(args.device)
-
-    # ----- Giai đoạn B: fine-tune 6 lớp trên ảnh tự chụp -----
+    # ----- Huấn luyện -----
     df = load_labeled(cfg)
     if "split" not in df or df["split"].isna().all():
-        raise SystemExit("Chưa có splits.csv – chạy scripts/04_split.py trước.")
+        raise SystemExit("Chưa có dữ liệu – chạy các bước 1→4 trước.")
     parts = {s: df[df["split"] == s] for s in ("train", "val", "test")}
     print("Số hạt:", {k: len(v) for k, v in parts.items()})
     loaders = {s: make_loader([resolve(x) for x in d["crop_path"]], d["y"].tolist(), size, s == "train", bs, nw)
@@ -191,7 +152,7 @@ def main():
 
     ck_path = mdir / f"cnn_{cc['arch']}.pt"
     torch.save({"arch": cc["arch"], "classes": names, "img_size": size,
-                "state_dict": model.state_dict(), "public_pretrain": bool(args.public),
+                "state_dict": model.state_dict(),
                 "val_f1_macro": best}, ck_path)
     print(f"-> {ck_path}")
 
@@ -204,7 +165,6 @@ def main():
                                             parts[s]["y"].tolist(), size, False, bs, 0), "cpu")
         m = classification_metrics(yt, yp, names)
         m["arch"] = cc["arch"]
-        m["public_pretrain"] = bool(args.public)
         save_report(m, names, out_dir, f"cnn_{cc['arch']}_{s}")
         print(f"[{s}] accuracy={m['accuracy']:.3f}  F1 macro={m['f1_macro']:.3f}")
         if s == "test":

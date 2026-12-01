@@ -1,6 +1,6 @@
-"""Bước 8 – Đánh giá ĐẦU-CUỐI và so sánh 3 phương án trên tập test (ảnh tự chụp).
+"""Bước 8 – Đánh giá ĐẦU-CUỐI và so sánh 3 phương án trên các khay của tập test.
 
-Mỗi phương án nhận ảnh mẫu gốc, trả về danh sách hạt (hộp + lớp). Dự đoán được
+Mỗi phương án nhận ảnh khay (nhiều hạt), trả về danh sách hạt (hộp + lớp). Dự đoán được
 ghép với ground truth (gt_boxes.csv) bằng Hungarian theo IoU >= yolo.iou_match.
 
 Chỉ số:
@@ -73,6 +73,8 @@ def main():
     p.add_argument("--methods", nargs="+", default=["svm", "cnn", "yolo"])
     p.add_argument("--split", default="test")
     p.add_argument("--cnn-ckpt")
+    p.add_argument("--source", choices=["trays", "photos"], default="trays",
+                   help="trays: khay ghép từ dữ liệu công khai (mặc định); photos: ảnh tự chụp")
     p.add_argument("--n-vis", type=int, default=6, help="số ảnh minh họa lưu cho mỗi phương án")
     args = p.parse_args()
     cfg = get_cfg(args)
@@ -81,12 +83,17 @@ def main():
     thr = float(cfg["yolo"]["iou_match"])
     out = cfg.path("reports_dir")
 
-    gt = pd.read_csv(cfg.path("labels").parent / "gt_boxes.csv")
-    sp = pd.read_csv(cfg.path("splits"))
-    man = pd.read_csv(cfg.path("manifest"))
-    paths = man.groupby("image_id")["image_path"].first()
-    ids = sp[sp["split"] == args.split]["image_id"].tolist()
-    ids = [i for i in ids if i in paths.index]
+    if args.source == "trays":
+        tr = cfg.path("trays_dir")
+        gt = pd.read_csv(tr / "gt_boxes.csv")
+        imgs = pd.read_csv(tr / "trays.csv")
+    else:  # ảnh tự chụp đã gán nhãn bằng Label Studio
+        gt = pd.read_csv(cfg.path("labels").parent / "gt_boxes.csv")
+        man = pd.read_csv(cfg.path("manifest"))
+        imgs = man.groupby("image_id")["image_path"].first().reset_index().merge(
+            pd.read_csv(cfg.path("splits"))[["image_id", "split"]], on="image_id")
+    paths = imgs.set_index("image_id")["image_path"]
+    ids = imgs[imgs["split"] == args.split]["image_id"].tolist()
     if not ids:
         raise SystemExit(f"Không có ảnh nào trong tập {args.split}.")
     print(f"Đánh giá {len(ids)} ảnh tập {args.split}")

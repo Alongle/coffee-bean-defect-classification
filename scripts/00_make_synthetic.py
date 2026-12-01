@@ -1,11 +1,13 @@
-"""Bước 0 (chỉ để kiểm thử) – Sinh ảnh hạt TỔNG HỢP và file export Label Studio giả.
+"""Bước 0 (chỉ để kiểm thử) – Sinh dữ liệu TỔNG HỢP để chạy thử pipeline.
 
-Dùng khi chưa có ảnh thật, để chạy thử toàn bộ pipeline đầu-cuối:
-    python scripts/00_make_synthetic.py images --n 40
-    python scripts/01_segment.py --overlay
-    python scripts/00_make_synthetic.py ls-export      # giả lập người gán nhãn
-    python scripts/03_labelstudio_import.py --export data/synthetic_gt/ls_export.json
-KHÔNG đưa kết quả trên ảnh tổng hợp vào báo cáo.
+  public    : giả lập 2 bộ dữ liệu công khai (mỗi ảnh 1 hạt, thư mục theo lớp,
+              tên thư mục giống Kaggle 17 lỗi và USK-Coffee, nền và độ phóng khác nhau)
+              -> thư mục datasets.*.dir trong config (từ chối ghi nếu đã có dữ liệu)
+  images    : ảnh khay nhiều hạt (luồng ảnh tự chụp, tùy chọn)
+  ls-export : file export Label Studio giả cho luồng ảnh tự chụp
+
+    python scripts/00_make_synthetic.py --config configs/smoke.yaml public --per-class 25
+KHÔNG đưa kết quả trên dữ liệu tổng hợp vào báo cáo.
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import uuid
 
 import cv2
 import numpy as np
-from _common import ROOT, base_parser, get_cfg, imwrite
+from _common import ROOT, base_parser, get_cfg, imwrite, resolve
 
 from coffeecv.synthetic import make_image
 
@@ -37,6 +39,34 @@ def cmd_images(cfg, args):
                                 classes=np.array([b["class"] for b in beans]),
                                 ids=np.array([b["id"] for b in beans]))
     print(f"Đã sinh {args.n} ảnh tổng hợp vào {raw}")
+
+
+KAGGLE_DIRS = {
+    "Full Black": "black", "Partial Black": "black", "Full Sour": "brown_sour", "Partial Sour": "brown_sour",
+    "Broken": "broken", "Cut": "broken", "Severe Insect Damange": "insect_damaged",
+    "Slight Insect Damage": "insect_damaged", "Fungus Damange": "moldy",
+    "Dry Cherry": "other_defect", "Fade": "other_defect", "Floater": "other_defect", "Husk": "other_defect",
+    "Immature": "other_defect", "Parchment": "other_defect", "Shell": "other_defect", "Withered": "other_defect",
+}
+
+
+def cmd_public(cfg, args):
+    from coffeecv.synthetic import make_single_bean
+    rng = np.random.default_rng(args.seed)
+    kdir, udir = resolve(cfg["datasets"]["kaggle17"]["dir"]), resolve(cfg["datasets"]["usk"]["dir"])
+    for d in (kdir, udir):
+        if d.exists() and any(d.rglob("*.*")) and not args.force:
+            raise SystemExit(f"{d} đã có dữ liệu – không ghi đè dữ liệu thật (dùng --force nếu chắc chắn).")
+    for folder, cls in KAGGLE_DIRS.items():
+        for i in range(args.per_class):
+            img = make_single_bean(cls, rng, 500, (90, 60), (225, 225, 220))
+            imwrite(kdir / folder / f"{folder.replace(' ', '_')}_{i}.jpg", img)
+    for split, n in (("train", args.per_class * 6), ("test", args.per_class * 2)):
+        for cls_dir, cls in (("premium", "good"), ("defect", "black")):
+            for i in range(n // 2 if cls_dir == "defect" else n):
+                img = make_single_bean(cls, rng, 256, (40, 27), (70, 75, 85))  # nền tối, phóng nhỏ hơn
+                imwrite(udir / split / cls_dir / f"{cls_dir}_{split}_{i}.png", img)
+    print(f"Đã sinh dữ liệu giả lập vào {kdir} và {udir}")
 
 
 def cmd_ls_export(cfg, args):
@@ -77,9 +107,13 @@ def main():
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--sessions", nargs="+", default=["synA_L1", "synB_L2"])
     sub.add_parser("ls-export")
+    pb = sub.add_parser("public")
+    pb.add_argument("--per-class", type=int, default=25, help="số ảnh mỗi thư mục lớp Kaggle")
+    pb.add_argument("--seed", type=int, default=0)
+    pb.add_argument("--force", action="store_true")
     args = p.parse_args()
     cfg = get_cfg(args)
-    {"images": cmd_images, "ls-export": cmd_ls_export}[args.cmd](cfg, args)
+    {"images": cmd_images, "ls-export": cmd_ls_export, "public": cmd_public}[args.cmd](cfg, args)
 
 
 if __name__ == "__main__":

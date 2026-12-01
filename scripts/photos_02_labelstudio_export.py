@@ -1,4 +1,4 @@
-"""Bước 2 – Tạo task Label Studio để gán nhãn (gán sẵn bằng kết quả tách hạt).
+"""(Luồng ảnh tự chụp, tùy chọn) Bước 2 – Tạo task Label Studio để gán nhãn (gán sẵn bằng kết quả tách hạt).
 
 Hai chế độ:
   regions (khuyến nghị): mỗi task = một ẢNH mẫu, mỗi hạt đã tách sẵn là một hộp
@@ -9,8 +9,8 @@ Hai chế độ:
   crops: mỗi task = một ảnh hạt đã cắt, chọn 1 trong 6 lớp (phím tắt 1-6).
 
 Ví dụ:
-    python scripts/02_labelstudio_export.py --mode regions
-    python scripts/02_labelstudio_export.py --mode regions --pred-csv reports/cnn_pred_unlabeled.csv
+    python scripts/photos_02_labelstudio_export.py --mode regions
+    python scripts/photos_02_labelstudio_export.py --mode regions --pred-csv reports/cnn_pred_unlabeled.csv
 """
 from __future__ import annotations
 

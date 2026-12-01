@@ -2,15 +2,16 @@
 # Mọi script đọc file này qua --config (mặc định configs/default.yaml).
 
 # ---------------------------------------------------------------------------
-# Lớp hạt (6 lớp theo đề xuất). Thứ tự = chỉ số lớp trong mô hình.
+# Lớp hạt. Thứ tự = chỉ số lớp trong mô hình. Lớp 0 phải là hạt tốt.
 # ---------------------------------------------------------------------------
 classes:
   - good            # hạt tốt
   - black           # hạt đen (toàn phần / một phần)
-  - brown_sour      # hạt nâu, chua
-  - broken          # hạt vỡ, mảnh
-  - insect_damaged  # hạt sâu đục
-  - moldy           # hạt mốc, lên men
+  - brown_sour      # hạt nâu, chua (toàn phần / một phần)
+  - broken          # hạt vỡ, bị cắt
+  - insect_damaged  # hạt sâu đục (nặng / nhẹ)
+  - moldy           # hạt mốc (nấm)
+  - other_defect    # các lỗi khác: quả khô, phai màu, nổi, vỏ trấu, non, vỏ lụa, vỏ sò, nhăn
 
 class_names_vi:
   good: Hạt tốt
@@ -18,19 +19,67 @@ class_names_vi:
   brown_sour: Hạt nâu/chua
   broken: Hạt vỡ
   insect_damaged: Hạt sâu đục
-  moldy: Hạt mốc/lên men
+  moldy: Hạt mốc
+  other_defect: Lỗi khác
 
 # ---------------------------------------------------------------------------
-# Đường dẫn dữ liệu
+# Bộ dữ liệu công khai. Mỗi bộ: thư mục gốc chứa các thư mục con theo lớp
+# (tìm đệ quy, nên cấu trúc train/val/test/<lớp>/ của USK-Coffee cũng được).
+# mapping: tên thư mục (không phân biệt hoa thường, "_"/"-" coi như dấu cách)
+#          -> lớp của đề tài. Thư mục không có trong mapping bị bỏ qua.
+# max_per_class: giới hạn số ảnh mỗi lớp (lấy ngẫu nhiên, cố định theo seed).
+# ---------------------------------------------------------------------------
+datasets:
+  kaggle17:
+    # Arwatchananukul et al. (2024), Smart Agricultural Technology 9, 100680.
+    # Kaggle: "Coffee Green Bean with 17 Defects (original)" – 979 ảnh 500x500, Arabica.
+    dir: data/public/kaggle17
+    mapping:
+      full black: black
+      partial black: black
+      full sour: brown_sour
+      partial sour: brown_sour
+      broken: broken
+      cut: broken
+      severe insect damage: insect_damaged
+      severe insect damange: insect_damaged   # tên thư mục gốc có lỗi chính tả
+      slight insect damage: insect_damaged
+      fungus damage: moldy
+      fungus damange: moldy                   # tên thư mục gốc có lỗi chính tả
+      dry cherry: other_defect
+      fade: other_defect
+      floater: other_defect
+      husk: other_defect
+      immature: other_defect
+      parchment: other_defect
+      shell: other_defect
+      withered: other_defect
+    max_per_class:
+      other_defect: 200      # 8 loại lỗi gộp lại sẽ lấn át các lớp khác
+  usk:
+    # Febriana et al. (2022), IEEE CyberneticsCom – USK-Coffee, 8.000 ảnh, 4 lớp.
+    # Chỉ dùng "premium" làm hạt tốt. "defect" không rõ loại lỗi nên bỏ;
+    # longberry/peaberry là biến thể hình dạng, bỏ để tránh nhầm với hạt vỡ.
+    dir: data/public/usk
+    mapping:
+      premium: good
+    max_per_class:
+      good: 400
+
+# ---------------------------------------------------------------------------
+# Đường dẫn dữ liệu sinh ra
 # ---------------------------------------------------------------------------
 paths:
-  raw_images: data/raw            # ảnh tự chụp (mỗi ảnh 20-50 hạt)
-  public_dir: data/public/usk     # USK-Coffee dạng thư mục theo lớp
-  crops_dir: data/crops           # ảnh từng hạt sau khi tách
+  raw_images: data/raw            # (tùy chọn) ảnh tự chụp nhiều hạt
+  cutouts_dir: data/cutouts       # hạt đã tách nền (PNG có kênh alpha), chuẩn hóa kích thước
+  crops_dir: data/crops           # ảnh hạt nền trắng cắt thẳng từ ảnh gốc (để xem, kiểm tra)
   overlays_dir: data/overlays     # ảnh kiểm tra phân đoạn
-  manifest: data/manifest.csv     # danh sách hạt đã tách
-  labels: data/labels.csv         # nhãn từng hạt (sau Label Studio)
+  manifest: data/manifest.csv     # danh sách hạt
+  labels: data/labels.csv         # nhãn từng hạt
   splits: data/splits.csv         # phân chia train/val/test
+  trays_dir: data/trays           # khay nhiều hạt ghép từ cutout (đánh giá đầu-cuối, YOLO)
+  tray_crops_dir: data/tray_crops # ảnh hạt cắt từ khay bằng chuỗi DIP (dữ liệu train/test CNN, SVM)
+  tray_crops: data/tray_crops.csv
   yolo_dir: data/yolo             # dataset cho baseline YOLO
   models_dir: models
   reports_dir: reports
@@ -47,26 +96,43 @@ preprocess:
 # Phân đoạn và tách hạt (DIP)
 # ---------------------------------------------------------------------------
 segment:
-  method: otsu_sv          # otsu_sv: Otsu trên kênh S và V (nền trắng)
+  bg_mode: white           # white: nền trắng (khay)  |  border: ước lượng màu nền từ viền ảnh
+  otsu_relax: 0.6          # ngưỡng = nền + 0.6 x (Otsu - nền); 1.0 = Otsu thuần.
+                           # < 1 giữ được hạt nhạt màu (phai, non) trên nền trắng
   open_ksize: 5
   close_ksize: 7
-  min_area_ratio: 0.15     # bỏ vùng < 15% diện tích hạt trung vị (bụi, vỏ lụa)
+  min_area_ratio: 0.15     # bỏ vùng < 15% diện tích hạt điển hình (bụi, vỏ lụa)
   max_area_ratio: 6.0      # vùng quá lớn -> cảnh báo
   watershed: true
   dist_thresh: 0.45        # ngưỡng tương đối trên distance transform để lấy marker
   crop_pad: 6              # lề quanh mỗi hạt khi cắt (px)
   crop_size: 224           # kích thước ảnh hạt đưa vào CNN
-  crop_canvas_factor: 2.0  # cạnh khung cắt = 2.0 x đường kính hạt điển hình của ảnh
+  crop_canvas_factor: 2.0  # cạnh khung cắt = 2.0 x đường kính hạt điển hình
                            # -> giữ kích thước TƯƠNG ĐỐI (hạt vỡ trông nhỏ hơn)
   bg_value: 255            # tô nền ngoài mặt nạ bằng màu trắng
+
+# Nhập dữ liệu công khai (mỗi ảnh một hạt)
+ingest:
+  bg_mode: border          # nền của ảnh công khai không nhất thiết trắng
+  white_balance: none      # không cân bằng trắng: ảnh chỉ có 1 hạt, gray-world sẽ làm lệch màu hạt
+  target_diameter: 80      # đường kính hạt điển hình sau chuẩn hóa (px), chung cho mọi bộ
+  min_area_frac: 0.01      # vùng hạt < 1% ảnh -> coi là tách hỏng, bỏ qua
+
+# Ghép khay nhiều hạt
+trays:
+  beans_min: 20
+  beans_max: 45
+  touch_prob: 0.25         # xác suất đặt hạt sát hạt trước (kiểm tra watershed)
+  rounds: {train: 3, val: 1, test: 2}   # mỗi hạt xuất hiện bao nhiêu lần trong các khay của tập đó
+  good_ratio: null         # null: giữ tỉ lệ lớp như tập dữ liệu
 
 # ---------------------------------------------------------------------------
 # Chia tập
 # ---------------------------------------------------------------------------
 split:
-  ratios: [0.70, 0.15, 0.15]   # train/val/test theo ẢNH (không theo hạt)
+  ratios: [0.70, 0.15, 0.15]   # train/val/test theo ẢNH
   seed: 42
-  test_sources: [self]         # test chỉ gồm ảnh tự chụp
+  test_sources: [kaggle17, usk, self]  # nguồn được phép vào tập test
 
 # ---------------------------------------------------------------------------
 # Huấn luyện CNN (đề xuất)
@@ -84,17 +150,6 @@ cnn:
   class_weighting: true        # bù lệch lớp (lớp lỗi hiếm)
   patience: 7                  # early stopping theo F1 macro trên val
   num_workers: 2
-  # Giai đoạn A (tùy chọn): pretrain tốt/lỗi trên USK-Coffee
-  public_pretrain:
-    enabled: false
-    epochs: 10
-    # USK-Coffee: premium/longberry/peaberry là biến thể hình dạng hạt tốt,
-    # defect không nói rõ loại lỗi -> chỉ dùng cho bài toán nhị phân.
-    mapping:
-      premium: good
-      longberry: good
-      peaberry: good
-      defect: defect
 
 # ---------------------------------------------------------------------------
 # Baseline 1: DIP + đặc trưng thủ công + SVM

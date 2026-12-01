@@ -19,8 +19,9 @@ IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 MANIFEST_COLS = ["crop_id", "image_id", "source", "session", "image_path", "bean_id",
                  "crop_path", "x", "y", "w", "h", "area", "split_from_cluster", "scale",
-                 "img_w", "img_h"]
+                 "img_w", "img_h", "cutout_path", "orig_class"]
 # x, y, w, h: hộp bao của hạt tính trên ẢNH GỐC (pixel), img_w/img_h: kích thước ảnh gốc.
+# cutout_path / orig_class: chỉ có với dữ liệu công khai (hạt đã tách nền, tên lớp gốc).
 
 
 def list_images(root: Path) -> list[Path]:
@@ -42,15 +43,26 @@ def crop_id(image_id: str, bean_id: int) -> str:
 
 
 def load_labeled(cfg) -> pd.DataFrame:
-    """Ghép manifest + nhãn + phân chia; chỉ giữ hạt đã có nhãn hợp lệ."""
-    man = pd.read_csv(cfg.path("manifest"))
-    lab = pd.read_csv(cfg.path("labels"))
-    df = man.merge(lab[["crop_id", "label"]], on="crop_id", how="inner")
+    """Bảng ảnh hạt có nhãn để train/đánh giá bộ phân loại.
+
+    Ưu tiên tray_crops.csv (hạt cắt từ khay bằng chuỗi DIP – bước 4). Nếu chưa có
+    thì ghép manifest + nhãn + phân chia (luồng ảnh tự chụp).
+    Cột bắt buộc: crop_id, crop_path, label, y, split; cột 'group' dùng cho CV.
+    """
+    tc = cfg.path("tray_crops")
+    if tc.exists():
+        df = pd.read_csv(tc)
+        df["group"] = df["bean"]  # cùng một hạt gốc xuất hiện ở nhiều khay -> cùng nhóm
+    else:
+        man = pd.read_csv(cfg.path("manifest"))
+        lab = pd.read_csv(cfg.path("labels"))
+        df = man.merge(lab[["crop_id", "label"]], on="crop_id", how="inner")
+        split_path = cfg.path("splits")
+        if split_path.exists():
+            sp = pd.read_csv(split_path)
+            df = df.merge(sp[["image_id", "split"]], on="image_id", how="left")
+        df["group"] = df["image_id"]
     df = df[df["label"].isin(cfg.class_list)].copy()
-    split_path = cfg.path("splits")
-    if split_path.exists():
-        sp = pd.read_csv(split_path)
-        df = df.merge(sp[["image_id", "split"]], on="image_id", how="left")
     df["y"] = df["label"].map(cfg.class_to_idx)
     return df.reset_index(drop=True)
 
@@ -70,6 +82,9 @@ def split_by_image(df: pd.DataFrame, classes: list[str], ratios=(0.7, 0.15, 0.15
     sess = df.groupby("image_id")["session"].first().reindex(counts.index)
     total = counts.sum(axis=0).to_numpy(float)
     target = total / max(total.sum(), 1)
+
+    if counts.to_numpy().sum(axis=1).max() == 1:
+        return _stratified_single(counts, src, sess, ratios, seed, test_sources)
 
     eligible = np.array([s in test_sources for s in src])
     ids = counts.index.to_numpy()
@@ -109,3 +124,25 @@ def split_by_image(df: pd.DataFrame, classes: list[str], ratios=(0.7, 0.15, 0.15
 
     return pd.DataFrame({"image_id": ids, "split": best, "source": src.to_numpy(),
                          "session": sess.to_numpy()})
+
+
+def _stratified_single(counts, src, sess, ratios, seed, test_sources) -> pd.DataFrame:
+    """Mỗi ảnh đúng một hạt (dữ liệu công khai): chia phân tầng CHÍNH XÁC theo
+    (nguồn, lớp) để mọi lớp, kể cả lớp hiếm, có mặt ở cả 3 tập đúng tỉ lệ."""
+    label = counts.idxmax(axis=1)
+    rng = np.random.default_rng(seed)
+    r_tr, r_va, r_te = ratios
+    assign = pd.Series("train", index=counts.index, dtype=object)
+    for (_, s, _), g in pd.DataFrame({"src": src, "lab": label}).groupby(
+            [sess, "src", "lab"]):
+        ids = rng.permutation(g.index.to_numpy())
+        n = len(ids)
+        n_te = int(round(n * r_te)) if s in test_sources else 0
+        n_va = int(round(n * r_va))
+        if n >= 3:  # lớp rất ít mẫu vẫn có ít nhất 1 ở val và test
+            n_te = max(n_te, 1) if s in test_sources else 0
+            n_va = max(n_va, 1)
+        assign[ids[:n_te]] = "test"
+        assign[ids[n_te:n_te + n_va]] = "val"
+    return pd.DataFrame({"image_id": counts.index.to_numpy(), "split": assign.to_numpy(),
+                         "source": src.to_numpy(), "session": sess.to_numpy()})

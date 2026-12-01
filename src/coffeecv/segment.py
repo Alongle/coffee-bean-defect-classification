@@ -64,9 +64,35 @@ def _kernel(k: int) -> np.ndarray:
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
 
 
+def border_contrast_score(img_bgr: np.ndarray, border_frac: float = 0.05) -> np.ndarray:
+    """Độ tiền cảnh cho nền BẤT KỲ (đồng màu): khoảng cách màu CIE Lab tới màu nền.
+
+    Màu nền ước lượng bằng trung vị các pixel ở dải viền ảnh (giả thiết hạt nằm
+    giữa ảnh, không chạm viền). Khoảng cách Lab gần với cảm nhận màu của mắt
+    nên tách được cả hạt đen trên nền xám lẫn hạt xanh trên nền trắng.
+    """
+    lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    h, w = lab.shape[:2]
+    b = max(2, int(border_frac * min(h, w)))
+    border = np.concatenate([lab[:b].reshape(-1, 3), lab[-b:].reshape(-1, 3),
+                             lab[:, :b].reshape(-1, 3), lab[:, -b:].reshape(-1, 3)])
+    bg = np.median(border, axis=0)
+    dist = np.linalg.norm(lab - bg, axis=2)
+    return cv2.normalize(dist, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+
+
 def binary_mask(smooth_bgr: np.ndarray, cfg: dict) -> np.ndarray:
-    score = foreground_score(smooth_bgr)
-    _, mask = cv2.threshold(score, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    if cfg.get("bg_mode", "white") == "border":
+        score = border_contrast_score(smooth_bgr)
+    else:
+        score = foreground_score(smooth_bgr)
+    otsu, _ = cv2.threshold(score, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # Otsu bị kéo lên khi khay có nhiều hạt sẫm màu -> hạt nhạt (phai màu, non) bị
+    # mất. Hạ ngưỡng về phía mức nền (trung vị điểm số, vì nền chiếm phần lớn ảnh).
+    relax = float(cfg.get("otsu_relax", 1.0))
+    bg = float(np.median(score))
+    thr = min(otsu, bg + relax * (otsu - bg)) if otsu > bg else otsu
+    mask = ((score > thr) * 255).astype(np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, _kernel(cfg.get("open_ksize", 5)))
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, _kernel(cfg.get("close_ksize", 7)))
     filled = ndi.binary_fill_holes(mask > 0)

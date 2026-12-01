@@ -80,3 +80,44 @@ def test_box_iou():
     assert box_iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0
     assert box_iou((0, 0, 10, 10), (20, 20, 5, 5)) == 0.0
     assert abs(box_iou((0, 0, 10, 10), (5, 0, 10, 10)) - 1 / 3) < 1e-9
+
+
+def test_border_mode_extracts_bean_on_dark_background():
+    from coffeecv.public_data import extract_bean
+    from coffeecv.synthetic import make_single_bean
+    rng = np.random.default_rng(5)
+    sc = dict(CFG["segment"], bg_mode="border")
+    pre = dict(CFG["preprocess"], white_balance="none")
+    for bg in [(70, 75, 85), (225, 225, 220)]:
+        for cls in ["good", "black", "broken"]:
+            b = extract_bean(make_single_bean(cls, rng, 300, (60, 40), bg), pre, sc)
+            assert b is not None
+            assert 0.01 < b["area"] / b["mask"].size < 0.2
+
+
+def test_compose_tray_no_overlap_and_boxes_inside():
+    from coffeecv.public_data import extract_bean, make_cutout
+    from coffeecv.synthetic import make_single_bean
+    from coffeecv.trays import compose_tray
+    rng = np.random.default_rng(6)
+    sc = dict(CFG["segment"], bg_mode="border")
+    pre = dict(CFG["preprocess"], white_balance="none")
+    beans = []
+    for i in range(25):
+        b = extract_bean(make_single_bean("good", rng, 300, (60, 40)), pre, sc)
+        beans.append((make_cutout(b, 0.8), "good", f"c{i}"))
+    img, gts = compose_tray(beans, rng, 80, touch_prob=0.4)
+    assert len(gts) >= 23
+    H, W = img.shape[:2]
+    assert all(0 <= g["x"] and g["x"] + g["w"] <= W and 0 <= g["y"] and g["y"] + g["h"] <= H for g in gts)
+    res = segment_image(img, CFG["preprocess"], CFG["segment"])
+    assert abs(len(res.beans) - len(gts)) <= 2
+
+
+def test_stratified_split_single_bean_keeps_rare_class():
+    rows = [{"image_id": f"i{i}", "source": "kaggle17", "session": "kaggle17",
+             "label": "moldy" if i < 10 else "good"} for i in range(200)]
+    sp = split_by_image(pd.DataFrame(rows), CFG.class_list, test_sources=("kaggle17",))
+    lab = {f"i{i}": ("moldy" if i < 10 else "good") for i in range(200)}
+    for s in ("train", "val", "test"):
+        assert any(lab[i] == "moldy" for i in sp[sp["split"] == s]["image_id"])

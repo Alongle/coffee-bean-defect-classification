@@ -1,4 +1,4 @@
-"""Bước 3 – Đọc file export JSON của Label Studio -> labels.csv + gt_boxes.csv.
+"""(Luồng ảnh tự chụp, tùy chọn) Bước 3 – Đọc file export JSON của Label Studio -> labels.csv + gt_boxes.csv.
 
 - labels.csv   : crop_id, image_id, label  (nhãn từng hạt do module tách hạt sinh ra)
 - gt_boxes.csv : hộp bao ground truth từng hạt trên ảnh gốc (kể cả hạt module bỏ sót),
@@ -9,7 +9,7 @@ nguyên id = crop_id), sau đó ghép tối ưu theo IoU (thuật toán Hungaria
 ngưỡng --iou.
 
 Ví dụ:
-    python scripts/03_labelstudio_import.py --export labelstudio/export.json
+    python scripts/photos_03_labelstudio_import.py --export labelstudio/export.json
 """
 from __future__ import annotations
 

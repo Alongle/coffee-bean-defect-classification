@@ -1,9 +1,9 @@
-"""Bước 4 – Chia train/val/test 70/15/15 THEO ẢNH.
+"""Bước 2 – Chia train/val/test 70/15/15 THEO ẢNH.
 
-Tập test chỉ gồm ảnh tự chụp (source=self) theo yêu cầu học phần.
-Kết quả cố định theo seed để báo cáo tái lập được.
+Dữ liệu công khai (mỗi ảnh một hạt): chia phân tầng chính xác theo (nguồn, lớp),
+nên lớp hiếm như "moldy" vẫn có mặt ở cả 3 tập. Kết quả cố định theo seed.
 
-    python scripts/04_split.py
+    python scripts/02_split.py
 """
 from __future__ import annotations
 

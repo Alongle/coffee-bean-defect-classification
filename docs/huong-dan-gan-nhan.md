@@ -1,4 +1,7 @@
-# Hướng dẫn gán nhãn bằng Label Studio (tuần 2)
+# Hướng dẫn gán nhãn bằng Label Studio (luồng ảnh tự chụp – tùy chọn)
+
+> Luồng chính của đề tài dùng dữ liệu công khai đã có nhãn, **không cần** gán nhãn.
+> Tài liệu này chỉ dùng khi muốn bổ sung ảnh khay tự chụp (`scripts/photos_*`).
 
 ## 1. Cài đặt và khởi động
 
@@ -19,8 +22,8 @@ label-studio start
 
 ## 2. Tạo project
 
-1. Chạy tách hạt: `python scripts/01_segment.py --overlay`
-2. Tạo task: `python scripts/02_labelstudio_export.py --mode regions`
+1. Chạy tách hạt: `python scripts/photos_01_segment.py --overlay`
+2. Tạo task: `python scripts/photos_02_labelstudio_export.py --mode regions`
 3. Trong Label Studio: **Create Project** →
    - *Labeling Setup* → *Custom template* → dán nội dung `labelstudio/config_regions.xml`
    - *Settings → Cloud Storage → Add Source Storage → Local files*:
@@ -61,8 +64,8 @@ ghi chú vào ô *Ghi chú* để nhờ người làm QC kiểm tra lại.
 *Export* → **JSON** → lưu thành `labelstudio/export.json`, rồi:
 
 ```bash
-python scripts/03_labelstudio_import.py --export labelstudio/export.json
-python scripts/04_split.py
+python scripts/photos_03_labelstudio_import.py --export labelstudio/export.json
+python scripts/02_split.py
 ```
 
 Script in ra số hạt ghép được, số hộp thừa/sót của module tách hạt và phân bố
@@ -76,7 +79,7 @@ Sau khi đã có mô hình CNN từ đợt nhãn đầu, có thể dùng mô hì
 
 ```bash
 python scripts/09_predict_crops.py --unlabeled --out reports/pred_unlabeled.csv
-python scripts/02_labelstudio_export.py --mode regions --only-unlabeled --pred-csv reports/pred_unlabeled.csv
+python scripts/photos_02_labelstudio_export.py --mode regions --only-unlabeled --pred-csv reports/pred_unlabeled.csv
 ```
 
 Lưu ý ghi lại trong báo cáo rằng nhãn vòng 2 được người kiểm tra lại toàn bộ.

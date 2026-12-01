@@ -3,8 +3,8 @@
 Trả lời câu hỏi "Học sâu có cần không?": nếu SVM trên đặc trưng thủ công đã đạt
 gần CNN thì không cần mô hình phức tạp hơn.
 
-- Chọn siêu tham số (C, gamma) bằng GridSearch + StratifiedGroupKFold theo ảnh
-  trên train, chọn theo F1 macro; đánh giá cuối trên val và test.
+- Chọn siêu tham số (C, gamma) bằng GridSearch + StratifiedGroupKFold theo hạt
+  gốc trên train (một hạt xuất hiện ở nhiều khay phải nằm cùng một fold), chọn theo F1 macro; đánh giá cuối trên val và test.
 - Lưu mô hình: models/svm.joblib ; báo cáo: reports/svm_*.json/png
 
     python scripts/05_baseline_svm.py
@@ -41,7 +41,7 @@ def main():
 
     df = load_labeled(cfg)
     if "split" not in df or df["split"].isna().all():
-        raise SystemExit("Chưa có splits.csv – chạy scripts/04_split.py trước.")
+        raise SystemExit("Chưa có dữ liệu – chạy các bước 1→4 trước.")
     tr, va, te = (df[df["split"] == s] for s in ("train", "val", "test"))
     print(f"Số hạt train/val/test: {len(tr)}/{len(va)}/{len(te)}")
 
@@ -50,11 +50,11 @@ def main():
 
     pipe = make_pipeline(StandardScaler(), SVC(kernel="rbf", class_weight="balanced"))
     grid = {"svc__C": sc["C_grid"], "svc__gamma": sc["gamma_grid"]}
-    n_groups = tr["image_id"].nunique()
+    n_groups = tr["group"].nunique()
     cv = StratifiedGroupKFold(n_splits=min(int(sc["cv_folds"]), n_groups), shuffle=True,
                               random_state=cfg["split"]["seed"])
     gs = GridSearchCV(pipe, grid, scoring="f1_macro", cv=cv, n_jobs=-1)
-    gs.fit(Xtr, tr["y"], groups=tr["image_id"])
+    gs.fit(Xtr, tr["y"], groups=tr["group"])
     print(f"Tham số tốt nhất: {gs.best_params_} (F1 macro CV = {gs.best_score_:.3f})")
 
     model = gs.best_estimator_

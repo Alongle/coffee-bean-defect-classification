@@ -1,36 +1,42 @@
 # Dữ liệu
 
-Thư mục này không đưa ảnh lên git. Ảnh gốc, ảnh cắt và nhãn được lưu trên
-Google Drive. Sau khi clone repo, tải về và đặt theo cấu trúc sau:
+Ảnh không đưa lên git. Tải hai bộ dữ liệu công khai dưới đây rồi giải nén vào
+`data/public/`. Script chỉ cần **tên thư mục lớp** (ví dụ `Full Black`,
+`premium`), không phụ thuộc số tầng thư mục, nên giải nén lồng thêm một cấp
+cũng không sao.
+
+## 1. Coffee Green Bean with 17 Defects (Kaggle)
+
+- Trang tải: https://www.kaggle.com/datasets/sujitraarw/coffee-green-bean-with-17-defects-original
+  (cần đăng nhập Kaggle → nút **Download**)
+- 979 ảnh 500×500, mỗi ảnh một hạt Arabica, 17 loại lỗi, không có hạt tốt.
+- Trích dẫn: Arwatchananukul, S., Xu, D., Charoenkwan, P., Moon, S. A., & Saengrayap, R. (2024).
+  Implementing a deep learning model for defect classification in Thai Arabica green coffee beans.
+  *Smart Agricultural Technology, 9*, 100680. https://doi.org/10.1016/j.atech.2024.100680
+- Giải nén sao cho có: `data/public/kaggle17/.../Full Black/*.jpg`, `.../Broken/*.jpg`, …
+
+## 2. USK-Coffee
+
+- Trang chính thức: https://coffee.comvislab-usk.org/ (có bản sao trên Roboflow Universe).
+- 8.000 ảnh, 4 lớp `defect`, `longberry`, `peaberry`, `premium`. Đề tài chỉ dùng `premium` làm hạt tốt.
+- Trích dẫn: Febriana, A., Muchtar, K., Dawood, R., & Lin, C.-Y. (2022). USK-COFFEE Dataset:
+  A multi-class green Arabica coffee bean dataset for deep learning. *2022 IEEE International
+  Conference on Cybernetics and Computational Intelligence (CyberneticsCom)*, 469–473.
+  https://doi.org/10.1109/CyberneticsCom55287.2022.9865489
+- Giải nén sao cho có: `data/public/usk/.../premium/*.png`
+
+## Cấu trúc sau khi chạy pipeline
 
 ```
 data/
-├── raw/                      # ẢNH TỰ CHỤP – mỗi thư mục con là một session
-│   ├── phoneA_L1/            #   <thiết bị>_<mức ánh sáng>
-│   │   ├── IMG_0001.jpg
-│   │   └── ...
-│   ├── phoneA_L2/
-│   ├── webcam_L1/
-│   └── ...
-├── public/usk/               # USK-Coffee (tùy chọn, chỉ dùng để pretrain)
-│   ├── train/{defect,longberry,peaberry,premium}/
-│   └── val/{defect,longberry,peaberry,premium}/
-├── manifest.csv              # sinh bởi scripts/01_segment.py
-├── labels.csv                # sinh bởi scripts/03_labelstudio_import.py
-├── gt_boxes.csv              # sinh bởi scripts/03_labelstudio_import.py
-└── splits.csv                # sinh bởi scripts/04_split.py
+├── public/kaggle17/ , public/usk/   # dữ liệu gốc đã tải
+├── cutouts/        # bước 1: hạt đã tách nền (PNG trong suốt), chuẩn hóa kích thước
+├── crops/          # bước 1: hạt trên nền trắng (để xem)
+├── overlays/       # bước 1: ảnh kiểm tra tách nền (viền đỏ = mặt nạ hạt)
+├── manifest.csv, labels.csv, splits.csv
+├── trays/          # bước 3: khay nhiều hạt ghép từ cutout + gt_boxes.csv
+├── tray_crops/     # bước 4: hạt cắt từ khay bằng chuỗi DIP (dữ liệu train/test bộ phân loại)
+└── yolo/           # bước 7: dữ liệu YOLO
 ```
 
-## Quy ước chụp ảnh
-
-| Hạng mục | Quy ước |
-|---|---|
-| Nền | Giấy/mica trắng mờ, không bóng |
-| Ánh sáng | Hộp đèn LED cố định; 2–3 mức (L1 mạnh, L2 trung bình, L3 yếu) |
-| Thiết bị | 2 thiết bị (ví dụ phoneA, webcam), cố định chân đế, chụp vuông góc |
-| Số hạt/ảnh | 20–50 hạt, rải thưa, hạn chế hạt chồng lên nhau |
-| Mép ảnh | Không để hạt chạm mép ảnh (hạt chạm mép sẽ bị bỏ qua) |
-| Tên thư mục | `<thiết bị>_<mức ánh sáng>`, ví dụ `phoneA_L1` |
-
-Nên chụp riêng thêm các khay chỉ gồm hạt lỗi hiếm (sâu đục, mốc) để tăng số
-mẫu cho các lớp này; các ảnh đó vẫn được chia tập theo ảnh như bình thường.
+Ánh xạ lớp và giới hạn số ảnh mỗi lớp nằm trong `configs/default.yaml` (mục `datasets`).

@@ -1,0 +1,28 @@
+# Cấu hình CHẠY THỬ trên dữ liệu tổng hợp (smoke_test.bat).
+# Kế thừa default.yaml; mọi dữ liệu, mô hình, báo cáo ghi vào thư mục smoke/
+# nên không bao giờ lẫn với dữ liệu thật trong data/, models/, reports/.
+base: default.yaml
+
+datasets:
+  kaggle17:
+    dir: smoke/public/kaggle17
+  usk:
+    dir: smoke/public/usk
+
+paths:
+  raw_images: smoke/raw
+  cutouts_dir: smoke/cutouts
+  crops_dir: smoke/crops
+  overlays_dir: smoke/overlays
+  manifest: smoke/manifest.csv
+  labels: smoke/labels.csv
+  splits: smoke/splits.csv
+  trays_dir: smoke/trays
+  tray_crops_dir: smoke/tray_crops
+  tray_crops: smoke/tray_crops.csv
+  yolo_dir: smoke/yolo
+  models_dir: smoke/models
+  reports_dir: smoke/reports
+
+yolo:
+  imgsz: 640

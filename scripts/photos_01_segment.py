@@ -1,8 +1,8 @@
-"""Bước 1 – Tách hạt hàng loạt: ảnh mẫu -> ảnh từng hạt + manifest.csv.
+"""(Luồng ảnh tự chụp, tùy chọn) Bước 1 – Tách hạt hàng loạt: ảnh mẫu -> ảnh từng hạt + manifest.csv.
 
 Ví dụ:
-    python scripts/01_segment.py                       # ảnh tự chụp trong data/raw
-    python scripts/01_segment.py --limit 5 --overlay   # thử nhanh 5 ảnh, lưu ảnh kiểm tra
+    python scripts/photos_01_segment.py                       # ảnh tự chụp trong data/raw
+    python scripts/photos_01_segment.py --limit 5 --overlay   # thử nhanh 5 ảnh, lưu ảnh kiểm tra
 """
 from __future__ import annotations
 

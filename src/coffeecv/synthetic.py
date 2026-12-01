@@ -17,6 +17,7 @@ _BASE_COLORS = {
     "broken": (110, 150, 140),
     "insect_damaged": (110, 150, 140),
     "moldy": (100, 140, 135),
+    "other_defect": (140, 185, 200),
 }
 
 
@@ -96,3 +97,16 @@ def make_image(n_beans: int, classes: list[str], rng: np.random.Generator,
                 k += 1
     canvas = cv2.GaussianBlur(canvas, (3, 3), 0)
     return canvas, gt, beans
+
+
+def make_single_bean(cls: str, rng: np.random.Generator, size: int = 500, axes=(90, 60),
+                     bg_color=(225, 225, 220)):
+    """Ảnh MỘT hạt trên nền đồng màu (giả lập bộ dữ liệu công khai kiểu Kaggle/USK)."""
+    canvas = np.empty((size, size, 3), np.uint8)
+    canvas[:] = np.clip(np.array(bg_color) + rng.normal(0, 3, 3), 0, 255)
+    canvas = np.clip(canvas + rng.normal(0, 2, canvas.shape), 0, 255).astype(np.uint8)
+    gt = np.zeros((size, size), np.int32)
+    ax = (int(axes[0] * rng.uniform(0.9, 1.1)), int(axes[1] * rng.uniform(0.9, 1.1)))
+    c = (size // 2 + int(rng.normal(0, size * 0.03)), size // 2 + int(rng.normal(0, size * 0.03)))
+    _draw_bean(canvas, gt, 1, cls, c, ax, int(rng.integers(0, 180)), rng)
+    return cv2.GaussianBlur(canvas, (3, 3), 0)

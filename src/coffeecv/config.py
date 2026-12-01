@@ -34,7 +34,21 @@ class Config(dict):
         return {c: i for i, c in enumerate(self["classes"])}
 
 
+def _deep_merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def load_config(path: str | Path | None = None) -> Config:
+    """Đọc YAML. Khóa 'base: <file>' cho phép kế thừa một file khác rồi ghi đè."""
     path = Path(path) if path else DEFAULT_CONFIG
+    if not path.is_absolute() and not path.exists():
+        path = PROJECT_ROOT / path
     with open(path, encoding="utf-8") as f:
-        return Config(yaml.safe_load(f))
+        data = yaml.safe_load(f) or {}
+    if "base" in data:
+        base = load_config(path.parent / data.pop("base"))
+        data = _deep_merge(dict(base), data)
+    return Config(data)
