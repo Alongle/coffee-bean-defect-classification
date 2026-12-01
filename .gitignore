@@ -32,3 +32,5 @@ labelstudio/*.sqlite3
 Thumbs.db
 .vscode/
 .idea/
+setup_log.txt
+smoke_log.txt
