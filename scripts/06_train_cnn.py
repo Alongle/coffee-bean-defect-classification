@@ -63,7 +63,8 @@ def train_stage(model, train_loader, val_loader, n_classes, class_names, cc, dev
     crit = nn.CrossEntropyLoss(weight=w, label_smoothing=float(cc["label_smoothing"]))
 
     best_f1, best_state, wait, hist = -1.0, None, 0, []
-    freeze = int(cc["freeze_epochs"])
+    # Không để giai đoạn đóng băng chiếm hết số epoch khi chạy ngắn (vd. --epochs 3).
+    freeze = min(int(cc["freeze_epochs"]), epochs // 3)
     opt = sched = None
     for ep in range(1, epochs + 1):
         if ep == 1 or ep == freeze + 1:
