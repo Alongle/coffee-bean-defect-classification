@@ -1,0 +1,116 @@
+# Cấu hình chung cho toàn bộ pipeline phân loại lỗi hạt cà phê nhân.
+# Mọi script đọc file này qua --config (mặc định configs/default.yaml).
+
+# ---------------------------------------------------------------------------
+# Lớp hạt (6 lớp theo đề xuất). Thứ tự = chỉ số lớp trong mô hình.
+# ---------------------------------------------------------------------------
+classes:
+  - good            # hạt tốt
+  - black           # hạt đen (toàn phần / một phần)
+  - brown_sour      # hạt nâu, chua
+  - broken          # hạt vỡ, mảnh
+  - insect_damaged  # hạt sâu đục
+  - moldy           # hạt mốc, lên men
+
+class_names_vi:
+  good: Hạt tốt
+  black: Hạt đen
+  brown_sour: Hạt nâu/chua
+  broken: Hạt vỡ
+  insect_damaged: Hạt sâu đục
+  moldy: Hạt mốc/lên men
+
+# ---------------------------------------------------------------------------
+# Đường dẫn dữ liệu
+# ---------------------------------------------------------------------------
+paths:
+  raw_images: data/raw            # ảnh tự chụp (mỗi ảnh 20-50 hạt)
+  public_dir: data/public/usk     # USK-Coffee dạng thư mục theo lớp
+  crops_dir: data/crops           # ảnh từng hạt sau khi tách
+  overlays_dir: data/overlays     # ảnh kiểm tra phân đoạn
+  manifest: data/manifest.csv     # danh sách hạt đã tách
+  labels: data/labels.csv         # nhãn từng hạt (sau Label Studio)
+  splits: data/splits.csv         # phân chia train/val/test
+  yolo_dir: data/yolo             # dataset cho baseline YOLO
+  models_dir: models
+  reports_dir: reports
+
+# ---------------------------------------------------------------------------
+# Tiền xử lý (DIP)
+# ---------------------------------------------------------------------------
+preprocess:
+  max_side: 2000          # thu nhỏ ảnh nếu cạnh dài hơn (giữ tốc độ < 3 s trên CPU)
+  white_balance: grayworld  # grayworld | white_patch | none
+  gaussian_ksize: 5
+
+# ---------------------------------------------------------------------------
+# Phân đoạn và tách hạt (DIP)
+# ---------------------------------------------------------------------------
+segment:
+  method: otsu_sv          # otsu_sv: Otsu trên kênh S và V (nền trắng)
+  open_ksize: 5
+  close_ksize: 7
+  min_area_ratio: 0.15     # bỏ vùng < 15% diện tích hạt trung vị (bụi, vỏ lụa)
+  max_area_ratio: 6.0      # vùng quá lớn -> cảnh báo
+  watershed: true
+  dist_thresh: 0.45        # ngưỡng tương đối trên distance transform để lấy marker
+  crop_pad: 6              # lề quanh mỗi hạt khi cắt (px)
+  crop_size: 224           # kích thước ảnh hạt đưa vào CNN
+  crop_canvas_factor: 2.0  # cạnh khung cắt = 2.0 x đường kính hạt điển hình của ảnh
+                           # -> giữ kích thước TƯƠNG ĐỐI (hạt vỡ trông nhỏ hơn)
+  bg_value: 255            # tô nền ngoài mặt nạ bằng màu trắng
+
+# ---------------------------------------------------------------------------
+# Chia tập
+# ---------------------------------------------------------------------------
+split:
+  ratios: [0.70, 0.15, 0.15]   # train/val/test theo ẢNH (không theo hạt)
+  seed: 42
+  test_sources: [self]         # test chỉ gồm ảnh tự chụp
+
+# ---------------------------------------------------------------------------
+# Huấn luyện CNN (đề xuất)
+# ---------------------------------------------------------------------------
+cnn:
+  arch: mobilenet_v3_small     # mobilenet_v3_small | mobilenet_v3_large | resnet18
+  pretrained: true             # trọng số ImageNet
+  img_size: 224
+  batch_size: 32
+  epochs: 30
+  lr: 0.001
+  weight_decay: 0.0001
+  freeze_epochs: 3             # chỉ train head vài epoch đầu, sau đó mở toàn bộ
+  label_smoothing: 0.05
+  class_weighting: true        # bù lệch lớp (lớp lỗi hiếm)
+  patience: 7                  # early stopping theo F1 macro trên val
+  num_workers: 2
+  # Giai đoạn A (tùy chọn): pretrain tốt/lỗi trên USK-Coffee
+  public_pretrain:
+    enabled: false
+    epochs: 10
+    # USK-Coffee: premium/longberry/peaberry là biến thể hình dạng hạt tốt,
+    # defect không nói rõ loại lỗi -> chỉ dùng cho bài toán nhị phân.
+    mapping:
+      premium: good
+      longberry: good
+      peaberry: good
+      defect: defect
+
+# ---------------------------------------------------------------------------
+# Baseline 1: DIP + đặc trưng thủ công + SVM
+# ---------------------------------------------------------------------------
+svm:
+  C_grid: [0.5, 1, 4, 16, 64]
+  gamma_grid: [scale, 0.01, 0.001]
+  cv_folds: 5
+
+# ---------------------------------------------------------------------------
+# Baseline 2: YOLOv8n phát hiện + phân loại trực tiếp
+# ---------------------------------------------------------------------------
+yolo:
+  model: yolov8n.pt
+  imgsz: 960
+  epochs: 80
+  batch: 8
+  conf: 0.25
+  iou_match: 0.5      # IoU tối thiểu để ghép hộp dự đoán với hạt thật

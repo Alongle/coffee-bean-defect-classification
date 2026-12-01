@@ -1,0 +1,21 @@
+# Lõi: tách hạt (DIP), đặc trưng, SVM, đánh giá
+numpy>=1.24
+opencv-python>=4.8
+scikit-image>=0.21
+scikit-learn>=1.3
+scipy>=1.10
+pandas>=2.0
+matplotlib>=3.7
+PyYAML>=6.0
+joblib>=1.3
+tabulate>=0.9          # in bảng so sánh dạng Markdown
+pytest>=7.0
+
+# Phương án đề xuất: CNN (cài bản CPU nếu máy không có GPU, xem README)
+torch>=2.1
+torchvision>=0.16
+
+# Baseline 2: YOLOv8n
+ultralytics>=8.1
+
+# Gán nhãn (nên cài trong môi trường riêng): pip install label-studio
