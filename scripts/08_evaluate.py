@@ -26,7 +26,10 @@ from scipy.optimize import linear_sum_assignment
 
 from coffeecv.metrics import box_iou, classification_metrics, count_accuracy, plot_confusion
 
-PALETTE = [(60, 180, 75), (20, 20, 20), (40, 80, 160), (0, 140, 255), (40, 40, 220), (180, 60, 160)]
+# BGR, một màu riêng cho mỗi lớp: tốt, đen, nâu/chua, vỡ, sâu đục, mốc, lỗi khác
+PALETTE = [(60, 180, 75), (30, 30, 30), (40, 80, 160), (0, 140, 255), (40, 40, 220), (180, 60, 160), (200, 160, 0)]
+SHORT = {"good": "", "black": "den", "brown_sour": "nau/chua", "broken": "vo", "insect_damaged": "sau",
+         "moldy": "moc", "other_defect": "khac"}
 
 
 def build_predictor(method, cfg, args):
@@ -64,7 +67,8 @@ def draw(img, preds, names):
         else:
             cv2.rectangle(vis, (x, y), (x + w, y + h), col, t)
         if p["cls"] != 0:
-            cv2.putText(vis, names[p["cls"]][:6], (x, y - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4 * t, col, t)
+            cv2.putText(vis, SHORT.get(names[p["cls"]], names[p["cls"]]), (x, y - 4),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4 * t, col, t)
     return vis
 
 
