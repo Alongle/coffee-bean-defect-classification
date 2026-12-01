@@ -112,6 +112,11 @@ tests/                      Kiểm thử tự động (python -m pytest -q)
 - **Chuẩn hóa kích thước theo từng bộ.** Mỗi bộ được co giãn sao cho đường kính
   hạt trung vị bằng 80 px. Trong cùng một bộ, hạt vỡ vẫn nhỏ hơn hạt nguyên,
   nên dấu hiệu kích thước của lớp `broken` được giữ.
+- **Cân bằng độ phân giải hiệu dụng giữa hai bộ.** Hạt tốt (USK, ảnh 256 px)
+  và hạt lỗi (Kaggle, ảnh 500 px) có độ nét khác nhau; nếu giữ nguyên, mô hình
+  có thể học "độ nét" thay vì đặc điểm hạt. Mọi hạt được thu về cùng độ phân
+  giải thấp nhất rồi mới đưa về kích thước chuẩn. Trên ảnh mẫu, chênh lệch độ
+  nét (phương sai Laplacian) giảm từ 325 so với 248 xuống 237 so với 248.
 - **Khay ghép để đánh giá đúng bài toán.** Dữ liệu công khai mỗi ảnh một hạt,
   còn bài toán thật là một khay nhiều hạt. Khay ghép từ hạt của đúng tập đó
   (không rò rỉ giữa các tập) cho phép đánh giá cả tách hạt, đếm và phân loại,
@@ -135,4 +140,6 @@ tests/                      Kiểm thử tự động (python -m pytest -q)
 - Hạt tốt (USK, Indonesia) và hạt lỗi (Kaggle, Thái Lan) đến từ hai nguồn; tách
   nền giảm nhưng không loại hết khác biệt về màu do máy ảnh và ánh sáng.
 - Khay là ảnh ghép: không có bóng đổ hay hạt chồng lên nhau như ảnh chụp thật.
+- Độ phóng to trong bộ Kaggle không đồng đều giữa các ảnh (hạt chiếm 7–37% khung),
+  nên kích thước tuyệt đối của hạt không đáng tin; lớp `broken` chủ yếu dựa vào hình dạng.
 - Cả hai bộ là Arabica, trong khi Việt Nam chủ yếu là Robusta.

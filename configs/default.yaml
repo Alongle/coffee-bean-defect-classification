@@ -116,6 +116,7 @@ ingest:
   bg_mode: border          # nền của ảnh công khai không nhất thiết trắng
   white_balance: none      # không cân bằng trắng: ảnh chỉ có 1 hạt, gray-world sẽ làm lệch màu hạt
   target_diameter: 80      # đường kính hạt điển hình sau chuẩn hóa (px), chung cho mọi bộ
+  match_resolution: true   # đưa mọi bộ về cùng độ phân giải hiệu dụng (tránh "mờ = hạt tốt")
   min_area_frac: 0.01      # vùng hạt < 1% ảnh -> coi là tách hỏng, bỏ qua
 
 # Ghép khay nhiều hạt

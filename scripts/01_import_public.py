@@ -43,7 +43,8 @@ def main():
     out_size, bg = int(sc["crop_size"]), int(sc["bg_value"])
     rng = np.random.default_rng(cfg["split"]["seed"])
 
-    rows, labels = [], []
+    # ---- Lượt 1 (mọi bộ): chọn ảnh, đo đường kính hạt trung vị ----
+    plans = []
     for name, ds in cfg["datasets"].items():
         if args.only and name not in args.only:
             continue
@@ -62,7 +63,6 @@ def main():
         df = pd.concat(keep).sort_values("path").reset_index(drop=True)
         print(f"[{name}] {len(df)} ảnh: " + ", ".join(f"{k}={v}" for k, v in df['label'].value_counts().items()))
 
-        # Lượt 1: đo diện tích hạt
         areas, failed = {}, []
         t0 = time.perf_counter()
         for r in df.itertuples():
@@ -75,10 +75,22 @@ def main():
             print(f"[{name}] tách hạt thất bại toàn bộ – kiểm tra nền ảnh")
             continue
         med_d = 2 * np.sqrt(np.median(list(areas.values())) / np.pi)
-        k = target / med_d
-        print(f"[{name}] đường kính hạt trung vị {med_d:.0f}px -> hệ số chuẩn hóa {k:.3f}; "
-              f"tách hỏng {len(failed)} ảnh; {1000 * (time.perf_counter() - t0) / len(df):.0f} ms/ảnh")
+        print(f"[{name}] đường kính hạt trung vị {med_d:.0f}px; tách hỏng {len(failed)} ảnh; "
+              f"{1000 * (time.perf_counter() - t0) / len(df):.0f} ms/ảnh")
+        plans.append((name, df, set(failed), med_d))
 
+    # Cân bằng độ phân giải hiệu dụng: mọi hạt được thu về đường kính d_min (bộ có
+    # độ phân giải thấp nhất) rồi mới phóng lên target_diameter. Nếu không, hạt từ
+    # bộ ảnh nhỏ (USK 256px, toàn hạt tốt) sẽ mờ hơn hạt từ bộ ảnh lớn (Kaggle
+    # 500px, toàn hạt lỗi) và mô hình có thể học "mờ = hạt tốt".
+    d_min = min(p[3] for p in plans) if plans else 0
+    match = bool(ic.get("match_resolution", True))
+
+    rows, labels = [], []
+    for name, df, failed, med_d in plans:
+        k_low = (d_min / med_d) if match else (target / med_d)
+        k_up = (target / d_min) if match else 1.0
+        print(f"[{name}] hệ số: thu {k_low:.3f} rồi phóng {k_up:.3f} (đường kính chuẩn {target:.0f}px)")
         # Lượt 2: cắt, chuẩn hóa, lưu. Ảnh kiểm tra lấy đều từ các lớp gốc.
         per = max(1, int(np.ceil(args.overlay / max(1, df["orig"].nunique()))))
         ov_paths = set(df.groupby("orig").head(per)["path"]) if args.overlay else set()
@@ -87,7 +99,10 @@ def main():
                 continue
             img = imread(r.path)
             b = extract_bean(img, pre, sc, float(ic["min_area_frac"]))
-            cut = make_cutout(b, k / b["scale"])
+            cut = make_cutout(b, k_low / b["scale"])
+            if abs(k_up - 1) > 1e-3:
+                cut = cv2.resize(cut, (max(1, round(cut.shape[1] * k_up)), max(1, round(cut.shape[0] * k_up))),
+                                 interpolation=cv2.INTER_AREA if k_up < 1 else cv2.INTER_CUBIC)
             crop = crop_from_cutout(cut, canvas, out_size, bg)
             cid = f"{name}__{slug(r.orig)}__{slug(r.path.stem)}"
             cpath = cfg.path("cutouts_dir") / name / r.label / f"{cid}.png"
